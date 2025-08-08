@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ApocalypseWeb - Telegram Sender</title>
+  <style>
+    body {
+      background: #0f0f0f;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      text-align: center;
+    }
+    h1 {
+      color: crimson;
+      margin-bottom: 20px;
+    }
+    input, select, button {
+      padding: 10px;
+      font-size: 16px;
+      margin: 5px;
+      border-radius: 6px;
+      border: none;
+      outline: none;
+    }
+    input, select {
+      width: 220px;
+    }
+    button {
+      background: crimson;
+      color: white;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover:not(:disabled) {
+      background: #ff2e4d;
+    }
+    button:disabled {
+      background: gray;
+      cursor: not-allowed;
+    }
+    #result {
+      margin-top: 15px;
+      font-weight: bold;
+    }
+    .log {
+      text-align: left;
+      background: #1b1b1b;
+      padding: 10px;
+      margin-top: 20px;
+      border-radius: 6px;
+      max-height: 250px;
+      overflow-y: auto;
+      font-size: 13px;
+    }
+    .log-entry {
+      margin-bottom: 5px;
+      border-bottom: 1px solid #333;
+      padding-bottom: 3px;
+    }
+    .success { color: lime; }
+    .error { color: crimson; }
+    .info { color: cyan; }
+  </style>
+</head>
+<body>
+
+  <h1>ApocalypseWeb → Telegram</h1>
+  
+  <input type="text" id="target" placeholder="Nomor WA" />
+  <select id="bugType">
+    <option value="Crash Bug">Crash Bug</option>
+    <option value="Lag Bug">Lag Bug</option>
+    <option value="Audio Bug">Audio Bug</option>
+    <option value="Test Bug">Test Bug</option>
+  </select>
+  <br>
+  <button id="sendBtn" onclick="sendBug()">Kirim ke Telegram</button>
+
+  <div id="result"></div>
+  
+  <div class="log" id="logBox"></div>
+
+  <script>
+    // ====== KONFIGURASI ======
+    const BOT_TOKEN = "7908930001:AAFejLkWCCHR4awg8JXWy5KTj8pYi9bYIkw";
+    let CHAT_ID = null;
+
+    // ====== LOGGING SYSTEM ======
+    function log(message, type="info") {
+      const logBox = document.getElementById("logBox");
+      const entry = document.createElement("div");
+      entry.className = `log-entry ${type}`;
+      entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+      logBox.appendChild(entry);
+      logBox.scrollTop = logBox.scrollHeight;
+      console.log(message);
+    }
+
+    // ====== AMBIL CHAT_ID OTOMATIS ======
+    async function getChatId() {
+      log("Mengambil CHAT_ID dari Telegram...", "info");
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getUpdates`);
+        const data = await res.json();
+        CHAT_ID = data.result?.[0]?.message?.chat?.id || null;
+        if (CHAT_ID) {
+          log(`CHAT_ID ditemukan: ${CHAT_ID}`, "success");
+        } else {
+          log("CHAT_ID tidak ditemukan. Kirim pesan dulu ke bot!", "error");
+        }
+      } catch (err) {
+        log("Gagal ambil CHAT_ID: " + err, "error");
+      }
+    }
+
+    // ====== KIRIM BUG KE TELEGRAM ======
+    async function sendBug() {
+      const input = document.getElementById("target").value.trim();
+      const bugType = document.getElementById("bugType").value;
+      const resDiv = document.getElementById("result");
+      const btn = document.getElementById("sendBtn");
+
+      // Validasi nomor
+      if (!/^\d+(@s\.whatsapp\.net)?$/.test(input)) {
+        resDiv.innerText = "❌ Masukkan nomor WA yang valid!";
+        resDiv.style.color = "crimson";
+        log("Nomor WA tidak valid: " + input, "error");
+        return;
+      }
+
+      btn.disabled = true;
+      const originalHTML = btn.innerHTML;
+      btn.innerHTML = 'Mengirim...';
+      resDiv.innerText = "";
+
+      try {
+        // Pastikan CHAT_ID sudah ada
+        if (!CHAT_ID) {
+          await getChatId();
+          if (!CHAT_ID) {
+            resDiv.innerText = "❌ CHAT_ID tidak ditemukan.";
+            resDiv.style.color = "crimson";
+            btn.disabled = false;
+            btn.innerHTML = originalHTML;
+            return;
+          }
+        }
+
+        // Ambil IP
+        log("Mengambil IP pengguna...", "info");
+        const ipData = await fetch("https://api.ipify.org?format=json").then(res => res.json());
+        log(`IP ditemukan: ${ipData.ip}`, "success");
+
+        // Format pesan
+        const text = `*BUG SENT!*\n\n📱 Target: ${input}\n🧪 Type: ${bugType}\n🌐 IP: ${ipData.ip}\n🕹️ Via: ApocalypseWeb`;
+
+        // Kirim ke Telegram
+        log("Mengirim pesan ke Telegram...", "info");
+        const tgRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: CHAT_ID,
+            text,
+            parse_mode: "Markdown"
+          })
+        });
+        const tgJson = await tgRes.json();
+
+        if (tgJson.ok) {
+          resDiv.innerText = `✅ Data terkirim ke Telegram untuk target ${input}`;
+          resDiv.style.color = "lime";
+          log("Pesan berhasil dikirim ke Telegram.", "success");
+        } else {
+          resDiv.innerText = "❌ Gagal kirim: " + (tgJson.description || "Unknown error");
+          resDiv.style.color = "crimson";
+          log("Gagal kirim ke Telegram: " + tgJson.description, "error");
+        }
+      } catch (err) {
+        resDiv.innerText = "❌ Gagal: " + err;
+        resDiv.style.color = "crimson";
+        log("Error saat mengirim: " + err, "error");
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = originalHTML;
+    }
+
+    // Jalankan otomatis ambil CHAT_ID di awal
+    getChatId();
+  </script>
+
+</body>
+</html>
